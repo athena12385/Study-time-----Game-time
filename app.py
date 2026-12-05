@@ -34,7 +34,7 @@ def delete_ids(ids):
 
 # ---------- Calculation ----------
 def game_balance(rows):
-    """Available game minutes = 2/3 x study + carry-over - game played."""
+    """Game minutes = 2/3 x study + carry-over - game played. Can go negative."""
     total = 0.0
     for r in rows:
         if r["type"] == "Study":
@@ -81,9 +81,20 @@ timers = [r for r in all_rows if r["type"] == "Timer"]    # a running timer
 rows = [r for r in all_rows if r["type"] != "Timer"]      # real records
 now = datetime.now(TZ)
 
-available = game_balance(rows)
+balance = game_balance(rows)
+available = max(balance, 0)      # never show negative game time as "available"
+over = max(-balance, 0)          # how much you have over-gamed
+
 st.metric("Game time available", fmt(available))
 st.caption("Every 3 minutes of study earns 2 minutes of game time.")
+
+# Red warning: stays until the over-gamed time has been earned back
+if over > 0.5:
+    st.error(
+        f"🚨 **You played too much!** You are over by **{fmt(over)}**.\n\n"
+        f"Earn it back by studying about {fmt(over / RATIO)}. "
+        "This warning disappears once you've earned it back."
+    )
 
 # ---------- Study timer ----------
 st.divider()
@@ -115,17 +126,14 @@ else:
 # ---------- Manual entry ----------
 st.divider()
 st.subheader("Add time manually")
-minutes = st.number_input("Minutes", min_value=1, max_value=600, value=30, step=5)
+minutes = st.number_input("Minutes", min_value=1, max_value=1440, value=30, step=5)
 b1, b2 = st.columns(2)
 if b1.button("📚 Log study", use_container_width=True):
     add("Study", minutes)
     st.rerun()
 if b2.button("🎮 Log game", use_container_width=True):
-    if minutes > available + 1e-9:
-        st.error(f"Not enough game time! You can play up to {fmt(available)}.")
-    else:
-        add("Game", minutes)
-        st.rerun()
+    add("Game", minutes)         # allowed even if it goes over the limit
+    st.rerun()
 
 # ---------- Records ----------
 st.divider()
